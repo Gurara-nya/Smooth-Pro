@@ -1,0 +1,23 @@
+//! The drawing side of the shell. Containers live in the system compositor, which animates
+//! them on its own; what is inside them is painted with Direct2D only when it changes.
+mod card;
+pub mod cells;
+pub mod effect;
+pub mod film;
+pub mod gfx;
+pub mod glass;
+pub mod painter;
+pub mod parts;
+pub mod perimeter;
+pub mod play;
+pub mod seal;
+pub mod thumbs;
+pub mod tuck;
+pub mod ways;
+
+pub use cells::{Cell, Cells, Easel, Flow, Plate};
+pub use gfx::{Gfx, Layer};
+pub use glass::{Backdrop, Glass, GlassStyle, Shape};
+pub use painter::{Align, Bitmap, Mark, Painter, TextStyle};
+pub use seal::Seal;
+pub use thumbs::Thumbs;

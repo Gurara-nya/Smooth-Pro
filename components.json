@@ -1,0 +1,35 @@
+{
+  "Version": "1.0.0",
+  "Apps": [
+    {
+      "Id": "pro", "Name": "Smooth Pro", "Title": "桌面与任务栏",
+      "Version": "0.6.0+pro.18.files.1", "Folder": "Smooth/Pro-Files", "Exe": "smooth-pro.exe",
+      "Summary": "任务栏、顶部灵动岛和文件中转站",
+      "Icon": "desktop", "Color": "#5086F5", "LoginArgs": "", "LaunchArgs": "--try",
+      "Hint": "首次可先试用，保留 Windows 任务栏和快捷键。",
+      "Files": ["smooth-pro.exe","LICENSE","THIRD-PARTY.txt","source.zip","README.md","SHA256SUMS.txt","01-Preview.cmd","02-Try.cmd","03-Quit.cmd","04-Restore.cmd","05-Bar-Preview.cmd","06-File-Shelf.cmd","07-Connect-AI.cmd","08-Disconnect-AI.cmd","09-AI-Status.cmd"]
+    },
+    {
+      "Id": "notepad", "Name": "Smooth Notepad", "Title": "笔记",
+      "Version": "0.2.0", "Folder": "Smooth Notepad/App", "Exe": "smooth-notepad.exe",
+      "Summary": "随手记、Markdown 预览和草稿恢复",
+      "Icon": "note", "Color": "#8967DE", "LoginArgs": "", "LaunchArgs": "",
+      "Hint": "按 Ctrl + Alt + N 新建速记，Ctrl + Shift + P 打开命令面板。",
+      "Files": ["smooth-notepad.exe","scintilla.dll","lexilla.dll","使用说明.txt","LICENSE-lexilla.txt","LICENSE-scintilla.txt","THIRD-PARTY.txt","README.md","BUILD.txt","SHA256SUMS.txt"]
+    },
+    {
+      "Id": "files", "Name": "Smooth Files", "Title": "资源管理器",
+      "Version": "2.3.1", "Folder": "Smooth Files/App", "Exe": "smooth-files.exe",
+      "Summary": "多标签、双栏浏览和空格快速预览",
+      "Icon": "folder", "Color": "#DB8A24", "LoginArgs": "--background", "LaunchArgs": "",
+      "Hint": "在设置的「系统集成」中，可自行选择是否接管文件夹和 Win + E。",
+      "Files": ["smooth-files.exe","LICENSE","THIRD-PARTY-NOTICES.md","BUILD.txt","README.md","CHANGELOG.md","Restore-Windows-Explorer.cmd","Use-Smooth-Files.cmd","SHA256SUMS.txt","docs/ARCHITECTURE.md","docs/DESIGN.md","docs/images/corner-dark.png","docs/images/corner-light.png","docs/images/disconnect.png","docs/images/list.png","docs/images/map.png","docs/images/menu.png","docs/images/palette.png","docs/images/peek.png","docs/images/properties.png","docs/images/settings.png","docs/images/shelf.png","docs/images/split.png","docs/images/tabs.png","docs/images/transfer.png"]
+    }
+  ],
+  "Links": [
+    {"Needs":["pro","files","notepad"],"Title":"共享中转站","Text":"运行 Pro 后，在笔记中按 Ctrl + Alt + S，通过 Files 把已保存的本地文件送到中转站。"},
+    {"Needs":["files","notepad"],"Title":"定位原件","Text":"在笔记中按 Ctrl + Alt + E，直接在资源管理器中选中当前文件。"},
+    {"Needs":["pro","files"],"Title":"双向定位","Text":"运行 Pro 后，可从 Files 发送文件到中转站，也可从中转站在 Files 中定位原件。"},
+    {"Needs":["pro","notepad"],"Title":"共享外观与列表","Text":"笔记可以跟随 Pro 的外观，按 Ctrl + Shift + 空格查看中转站。发送文件还需安装 Files。","Unless":"files"}
+  ]
+}

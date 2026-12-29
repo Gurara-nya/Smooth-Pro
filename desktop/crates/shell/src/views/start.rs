@@ -1,0 +1,243 @@
+//! Start and search are one panel: typing turns the first into the second.
+use crate::state::*;
+use crate::ui::*;
+use smooth_core::i18n::tr;
+use smooth_core::{rect, Rect};
+
+const PAD: f32 = 18.0;
+const COLS: usize = 6;
+const TILE: f32 = 92.0;
+pub const ROWS: usize = 7;
+const ROW: f32 = 50.0;
+/// The card next to the results: its picture, names and button, and a line for everything else that can be done.
+// Reserve room for file previews and all three actions before the async index answers.
+const CARD: f32 = 214.0;
+const LINE: f32 = 34.0;
+
+/// What is pinned in Start: the user's choice, or else the taskbar's pins.
+pub fn pinned(st: &State) -> Vec<String> {
+    match &st.cfg.bar.start_pins {
+        Some(p) => p.clone(),
+        None => st.pins().to_vec(),
+    }
+}
+/// The apps listed below the pins.
+fn listed(st: &State) -> &[smooth_platform::apps::App] {
+    if st.cfg.search.all_apps {
+        &st.apps
+    } else {
+        &[]
+    }
+}
+fn searching(st: &State) -> bool {
+    !st.draft(Field::Search).trim().is_empty()
+}
+
+pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    if searching(st) {
+        let list = (st.results.len().min(ROWS) as f32 * ROW).max(CARD + 3.0 * LINE);
+        // Enough for any of them, so that it stays as it is while going through the list.
+        let list = st.results.iter().take(ROWS).map(|h| CARD + h.more.len() as f32 * LINE).fold(list, f32::max);
+        return (800.0f32.min(ctx.w - 24.0), PAD + 48.0 + 12.0 + list + 12.0 + 20.0 + PAD);
+    }
+    let pins = pinned(st).len().div_ceil(COLS).clamp(1, 3) as f32;
+    let recent = if st.cfg.search.recent { st.recent.len().min(6).div_ceil(2) as f32 } else { 0.0 };
+    // Pins, recent files and the beginning of all apps, so that it is clear there is more below.
+    let apps = if listed(st).is_empty() { 0.0 } else { 34.0 + 2.4 * TILE };
+    let list = 30.0 + pins * TILE + if recent > 0.0 { 34.0 + recent * 48.0 } else { 0.0 } + apps;
+    (640.0, (PAD + 48.0 + 12.0 + list + 10.0 + 40.0 + PAD).min(ctx.h - 24.0))
+}
+
+pub fn draw(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area().inset(PAD, PAD);
+    let top = a.cut_top(48.0);
+    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    a.cut_top(12.0);
+    if searching(st) {
+        return results(ui, a);
+    }
+    let mut foot = a.cut_bottom(40.0);
+    a.cut_bottom(10.0);
+    let list = 30.0
+        + pinned(st).len().div_ceil(COLS).max(1) as f32 * TILE
+        + if recent(st) > 0 { 34.0 + recent(st).div_ceil(2) as f32 * 48.0 } else { 0.0 }
+        + if listed(st).is_empty() { 0.0 } else { 34.0 + listed(st).len().div_ceil(COLS) as f32 * TILE };
+    ui.out.body = Some((a, list));
+
+    let me = foot.cut_left(260.0);
+    let name = if st.user.is_empty() { &st.cfg.general.name } else { &st.user };
+    ui.cell("me", me, |ui| {
+        let me = ui.p.area();
+        let pic = rect(me.x, me.cy() - 15.0, 30.0, 30.0);
+        ui.plate(pic, 15.0, c.accent);
+        let initial: String = name.chars().next().unwrap_or('S').to_uppercase().collect();
+        ui.center(&initial, pic, 13.5, 600, c.on_accent);
+        ui.text(name, rect(pic.right() + 10.0, me.y, me.w - 40.0, me.h), 13.0, 600, c.text);
+    });
+    ui.spot(me.inset(-4.0, 1.0), tr("Account settings"), 16.0, Act::Url("ms-settings:yourinfo".into()));
+    for (gl, l, act) in [
+        // Behind a menu, so that no single click turns the computer off.
+        (g::POWER, tr("Power"), Act::Open(What::Menu(Menu::Power))),
+        (g::LOCK, tr("Lock"), Act::Session(Session::Lock)),
+        (g::SETTINGS, tr("Windows settings"), Act::Url("ms-settings:".into())),
+    ] {
+        let b = foot.cut_right(40.0);
+        ui.icon_button(b.center(36.0, 36.0), gl, l, act).tip = Some(l.into());
+    }
+}
+fn recent(st: &State) -> usize {
+    if st.cfg.search.recent {
+        st.recent.len().min(6)
+    } else {
+        0
+    }
+}
+
+/// An app with its name. One that is pinned or let go of goes there from where it was.
+fn tile(ui: &mut Ui, r: Rect, id: &str) {
+    ui.cell(("tile", id), r.inset(4.0, 3.0), |ui| {
+        let (name, q) = (ui.st.app_name(id), ui.p.area());
+        ui.spot(q, &name, 16.0, Act::Launch(id.into())).alt = Act::Open(What::Menu(Menu::StartApp(id.into())));
+        let key = ui.st.cfg.bar.icons.get(id).map_or(id, |s| s.as_str());
+        ui.picture(&IconRef::App(key.into()), rect(q.cx() - 20.0, q.y + 12.0, 40.0, 40.0));
+        ui.center(&name, rect(q.x + 5.0, q.bottom() - 28.0, q.w - 10.0, 20.0), 12.0, 400, ui.c.text);
+    });
+}
+
+pub fn body(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area();
+    let head = |ui: &mut Ui, r: Rect, s: &str| ui.line(("head", s), s, r.inset(6.0, 0.0), 13.0, 600, c.dim);
+    head(ui, a.cut_top(30.0), tr("Pinned"));
+    let pins = pinned(st);
+    if pins.is_empty() {
+        ui.line("none", tr("Right-click an app to pin it here"), a.cut_top(TILE).inset(6.0, 0.0), 13.0, 400, c.dim);
+    }
+    for row in pins.chunks(COLS) {
+        for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+            tile(ui, r, id);
+        }
+    }
+    if recent(st) > 0 {
+        head(ui, a.cut_top(34.0), tr("Recent"));
+        for row in st.recent[..recent(st)].chunks(2) {
+            for ((name, path), r) in row.iter().zip(a.cut_top(48.0).columns(2, 6.0)) {
+                ui.cell(("recent", path), r.inset(2.0, 2.0), |ui| {
+                    let mut r = ui.p.area();
+                    ui.spot(r, name, 12.0, Act::Url(path.clone())).alt = Act::Open(What::Menu(Menu::File(path.clone())));
+                    r.cut_left(8.0);
+                    ui.picture(&IconRef::File(path.clone()), r.cut_left(28.0).center(26.0, 26.0));
+                    r.cut_left(10.0);
+                    ui.text(name, r, 12.5, 400, c.text);
+                });
+            }
+        }
+    }
+    // The list takes a moment after the start.
+    if !listed(st).is_empty() {
+        head(ui, a.cut_top(34.0), tr("All apps"));
+    }
+    for row in listed(st).chunks(COLS) {
+        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
+            tile(ui, r, &app.id);
+        }
+    }
+}
+
+fn results(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
+    let mut foot = a.cut_bottom(20.0);
+    ui.hints(&mut foot, &[("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))]);
+    a.cut_bottom(12.0);
+    let side = a.cut_right(a.w * 0.4);
+    a.cut_right(14.0);
+    use crate::jobs::FileSource;
+    if let Some(source) = st.file_source {
+        let name = match source {
+            FileSource::Everything => "Everything",
+            FileSource::Windows => "Windows",
+            FileSource::Unavailable => "Everything · offline",
+        };
+        if foot.w > ui.p.measure(name, 11.5, 400) {
+            ui.cell("source", foot, |ui| ui.right(name, ui.p.area(), 11.5, 400, if source == FileSource::Everything { c.accent } else { c.dim }));
+        }
+    }
+    if st.results.is_empty() {
+        let zh = smooth_core::i18n::language_code().starts_with("zh");
+        let message = match (st.file_source, zh) {
+            (None, true) => "正在搜索…",
+            (None, false) => "Searching…",
+            (Some(FileSource::Unavailable), true) => "Everything 未连接，请先启动客户端",
+            (Some(FileSource::Unavailable), false) => "Start Everything to use its filters",
+            _ => tr("Nothing found"),
+        };
+        return ui.nothing(a, g::SEARCH, message, st.draft(Field::Search));
+    }
+    for (i, h) in st.results.iter().take(ROWS).enumerate() {
+        let q = a.cut_top(ROW).inset(0.0, 1.5);
+        if i == st.selected {
+            ui.out.light = Some(Light { r: q, radius: 13.0, strong: false });
+        }
+        let s = ui.spot(q, &format!("{}. {}", h.title, h.kind), 13.0, Act::Result(i));
+        s.role = Role::Radio(i == st.selected);
+        s.alt = match (&h.act, &h.icon) {
+            (Act::Launch(id), _) => Act::Open(What::Menu(Menu::StartApp(id.clone()))),
+            (_, IconRef::File(p)) => Act::Open(What::Menu(Menu::File(p.clone()))),
+            _ => Act::None,
+        };
+        // What still fits while more is typed goes along to its new place.
+        ui.cell(("hit", &h.title, &h.sub), q, |ui| {
+            let mut r = ui.p.area().inset(10.0, 0.0);
+            ui.picture(&h.icon, r.cut_left(30.0).center(28.0, 28.0));
+            r.cut_left(12.0);
+            let w = ui.p.measure(h.kind, 11.5, 400) + 4.0;
+            ui.right(h.kind, r.cut_right(w), 11.5, 400, c.dim);
+            r.cut_right(8.0);
+            if h.sub.is_empty() {
+                ui.text(&h.title, r, 13.5, 600, c.text);
+            } else {
+                ui.text(&h.title, rect(r.x, r.y + 5.0, r.w, 20.0), 13.5, 600, c.text);
+                ui.text(&h.sub, rect(r.x, r.y + 24.0, r.w, 17.0), 11.5, 400, c.dim);
+            }
+        });
+    }
+    if let Some(h) = st.results.get(st.selected) {
+        ui.cell("closer", side, |ui| closer(ui, h));
+    }
+}
+/// The chosen one: its picture, its names and all that can be done with it.
+fn closer(ui: &mut Ui, h: &Hit) {
+    let (st, c) = (ui.st, ui.c);
+    ui.card(ui.p.area());
+    let mut side = ui.p.area().inset(14.0, 16.0);
+    let file = matches!(h.icon, IconRef::File(_));
+    ui.cell("picture", side.cut_top(if file { 76.0 } else { 62.0 }), |ui| {
+        let r = ui.p.area();
+        match &h.icon {
+            IconRef::File(p) => ui.picture(&IconRef::File(format!("preview:{p}")), r.center(110.0, 72.0)),
+            i => ui.picture(i, r.center(58.0, 58.0)),
+        }
+    });
+    side.cut_top(10.0);
+    ui.cell("title", side.cut_top(24.0), |ui| ui.center(&h.title, ui.p.area(), 16.0, 600, c.text));
+    ui.cell("sub", side.cut_top(20.0), |ui| ui.center(if h.sub.is_empty() { h.kind } else { &h.sub }, ui.p.area(), 12.0, 400, c.dim));
+    side.cut_top(12.0);
+    ui.button(side.cut_top(36.0), None, tr("Open"), Kind::Primary, Act::Result(st.selected));
+    for (gl, l, act) in &h.more {
+        if side.h < LINE {
+            break;
+        }
+        side.cut_top(2.0);
+        let r = side.cut_top(32.0);
+        let bad = *gl == g::DELETE;
+        ui.spot(r, l, 10.0, act.clone());
+        ui.cell(("more", l), r, |ui| {
+            let mut r = ui.p.area();
+            r.cut_left(10.0);
+            ui.p.icon(*gl, r.cut_left(18.0), 14.0, if bad { c.bad } else { c.dim });
+            r.cut_left(10.0);
+            ui.text(l, r, 13.0, 400, if bad { c.bad } else { c.text });
+        });
+    }
+}
